@@ -109,7 +109,7 @@ export default function Downloads() {
         <>
           <div className="cards">
             <Card label="To decide" value={counts.todo} selected={filter === 'todo'} onClick={() => setFilter('todo')} />
-            <Card label="Decided" value={counts.decided} hint="Ready to move" selected={filter === 'decided'} onClick={() => setFilter('decided')} />
+            <Card label="Decided" value={counts.decided} hint={mix ? 'Ready to place' : 'Ready to move'} selected={filter === 'decided'} onClick={() => setFilter('decided')} />
             <Card label="Later" value={counts.later} selected={filter === 'later'} onClick={() => setFilter('later')} />
             <Card label="Wanted by a playlist" value={counts.wanted} selected={filter === 'wanted'} onClick={() => setFilter('wanted')} />
             <Card label="All songs" value={counts.all} selected={filter === 'all'} onClick={() => setFilter('all')} />

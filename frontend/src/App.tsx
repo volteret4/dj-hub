@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { NavLink, Route, Routes } from 'react-router-dom'
-import { api, type Summary } from './api'
+import { api, type Settings, type Summary } from './api'
 import { BatchProvider } from './components/batch'
 import { ErrorToasts } from './components/errors'
 import { JobBar, JobsProvider } from './components/jobs'
@@ -51,6 +51,9 @@ function Nav() {
 }
 
 export default function App() {
+  // The mode decides texts and actions, so nothing is shown until it is known (or the server cannot say).
+  const { isPending } = useQuery({ queryKey: ['settings'], queryFn: () => api.get<Settings>('/settings') })
+  if (isPending) return null
   return (
     <JobsProvider>
       <BatchProvider>

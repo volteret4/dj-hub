@@ -202,7 +202,8 @@ export function SongCard({ song, median, player, onDecide, highlight, folders, t
         )}
         <span className="spacer" />
         {d && <Badge tone={d.choice === 'later' ? '' : 'ok'}>
-          {d.choice === 'keep' ? 'Keep 1, reject the rest' : d.choice === 'reject' ? 'Reject all' : 'Later'}
+          {d.choice === 'keep' ? (!mix ? 'Keep 1, reject the rest' : !target ? 'Choose where it goes'
+            : 'replace' in target ? 'Will replace your copy' : 'Will be added') : d.choice === 'reject' ? 'Reject all' : 'Later'}
         </Badge>}
         {mix && d?.choice === 'keep' && <TargetPicker song={song} folders={folders} value={target} onChange={onTarget} />}
         <button className="small" disabled={!(keptPath ?? song.suggested)}

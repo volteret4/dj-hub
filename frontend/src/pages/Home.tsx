@@ -50,10 +50,15 @@ export default function Home() {
             <Card label="2. Downloads to review" value={data.review_pending}
               hint={data.review_generated ? `${data.review_decided} decided · reviewed ${data.review_generated}` : 'Not reviewed yet'}
               onClick={() => navigate('/downloads')} />
+            {settings.data?.mix ? (
+              <Card label="3. Ready to place" value={data.review_decided} hint="Replace your copy, or add to a folder"
+                onClick={() => navigate('/downloads')} />
+            ) : <>
             <Card label="3. In 00 Inbox" value={data.inbox} hint="Waiting for a genre"
               onClick={() => navigate('/library?section=inbox')} />
             <Card label="4. In 00 Rejected" value={data.rejected} hint="Final check, then Trash"
               onClick={() => navigate('/library?section=rejected')} />
+            </>}
             <Card label="Library" value={data.library_files} hint={`${data.unsorted} unsorted`}
               onClick={() => navigate('/library')} />
           </div>
