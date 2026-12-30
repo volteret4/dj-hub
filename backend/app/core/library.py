@@ -7,6 +7,9 @@ Layout under the library root:
   Sessions/<session>/            a session: extra copies, any number per song
   files at the root, other folders  unsorted
 
+In Mix mode (see config.py) every folder is a genre instead, sessions are Mixxx playlists, and nothing here
+writes: mover_mix makes the changes.
+
 Rules: never delete (removals go to the Trash), never edit audio, tags only in batches,
 a song keeps exactly one genre. Every change is planned first (`plan_*`),
 shown to the user, and only then run with `execute`.
@@ -21,6 +24,7 @@ from pathlib import Path
 
 import mutagen
 
+from ..config import get_config
 from .audio import audio_hash, quick_fingerprint
 from .names import SongIndex, guess_from_filename, match_key, normalize, song_folder_name, track_file_name
 from .tags import read_tags, write_tags
@@ -44,6 +48,8 @@ def classify(rel):
     if len(parts) < 2:
         return "unsorted", "(root)"
     top = parts[0]
+    if get_config().mix:   # every folder is a genre, named by its path ("Techno/techno_acid")
+        return "genre", "/".join(parts[:-1])
     if top == GENRES:
         return ("genre", parts[1]) if len(parts) >= 3 else ("unsorted", GENRES)
     if top == INBOX:
@@ -53,6 +59,17 @@ def classify(rel):
     if top == SESSIONS:
         return ("session", parts[1]) if len(parts) >= 3 else ("unsorted", SESSIONS)
     return "unsorted", top
+
+
+def genre_names(root):
+    """The genre folders on disk, empty ones included."""
+    root = Path(root)
+    if get_config().mix:
+        found = (p.relative_to(root) for p in root.rglob("*") if p.is_dir())
+        return sorted(str(p) for p in found if not any(part.startswith(".") for part in p.parts))
+    folder = root / GENRES
+    return sorted(p.name for p in folder.iterdir() if p.is_dir() and not p.name.startswith(".")) \
+        if folder.is_dir() else []
 
 
 def read_duration(path):
@@ -67,7 +84,7 @@ def read_duration(path):
 def describe_file(path):
     """Tags with filename fallback, and the length, for one file."""
     path = Path(path)
-    tags = read_tags(path) if path.suffix.lower() == ".mp3" else {}
+    tags = read_tags(path) if path.suffix.lower() in (".mp3", ".flac") else {}
     guess = guess_from_filename(path.stem)
     return {
         "artist": tags.get("artist") or guess.get("artist", ""),

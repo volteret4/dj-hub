@@ -15,12 +15,12 @@ from .library import register_file
 MEASURE_FIELDS = ("status", "error", "integrated_lufs", "true_peak_dbtp", "loudness_range_lu",
                   "duration_seconds", "codec")
 QUALITY_FIELDS = ("corrupt_frames", "audio_md5", "tag_artist", "tag_title", "album", "year",
-                  "bitrate_kbps", "has_art", "hf_gap_17k_db", "hf_gap_19k_db",
+                  "bitrate_kbps", "has_art", "hf_gap_16k_db", "hf_gap_17k_db", "hf_gap_19k_db",
                   "loud_lufs", "momentary_max_lufs", "tone_low_db", "tone_mid_db", "tone_presence_db", "tone_air_db")
 DEEP_MARKER = "tone_air_db"  # only stored when the loud-section and tone checks ran
 # What each page needs from a stored measurement before it can reuse it instead of measuring again.
 ANALYSIS_NEEDS = (DEEP_MARKER,)
-REVIEW_NEEDS = ("audio_md5", "hf_gap_19k_db", "corrupt_frames")
+REVIEW_NEEDS = ("audio_md5", "hf_gap_16k_db", "hf_gap_19k_db", "corrupt_frames")
 
 
 def measurement_row(m):

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { api, type Batch, type PendingDownloads, type Review } from '../api'
+import { api, type Batch, type PendingDownloads, type Review, type Song, type Tree } from '../api'
 import { useBatch } from '../components/batchContext'
 import { PlayerBar } from '../components/player'
 import { usePlayer } from '../components/usePlayer'
@@ -9,7 +9,15 @@ import { isRunning, startJob, useActiveJobs } from '../components/jobsContext'
 import { Card, Empty, ErrorNote } from '../components/ui'
 import { num, plural } from '../components/format'
 import { reportError } from '../components/errorBus'
-import { SongCard } from './downloads/SongCard'
+import { useMode } from '../components/useMode'
+import { SongCard, type Target } from './downloads/SongCard'
+
+/** Mix mode: the default place of a kept song. A clear match replaces the library copy; a similar name does not. */
+function defaultTarget(song: Song): Target | undefined {
+  if (song.in_library.length === 1 && !song.in_library_similar) return { replace: song.in_library[0] }
+  if (!song.in_library.length && song.suggested_folder) return { folder: song.suggested_folder }
+  return undefined
+}
 
 type Filter = 'todo' | 'decided' | 'later' | 'wanted' | 'all'
 
@@ -22,6 +30,11 @@ export default function Downloads() {
   const client = useQueryClient()
   const batch = useBatch()
   const player = usePlayer()
+  const { mix } = useMode()
+  const tree = useQuery({ queryKey: ['tree'], queryFn: () => api.get<Tree>('/library/tree'), enabled: mix })
+  // Songs whose place was changed by hand; the others use the default.
+  const [targets, setTargets] = useState<Record<string, Target | undefined>>({})
+  const targetOf = (s: Song) => (s.id in targets ? targets[s.id] : defaultTarget(s))
   const { data, error, isLoading } = useQuery({ queryKey: ['downloads'], queryFn: () => api.get<Review | null>('/downloads') })
   // Counted from the folders, without measuring: refreshed every few seconds and when you come back to the tab.
   const pending = useQuery({ queryKey: ['pending'], queryFn: () => api.get<PendingDownloads>('/downloads/pending'),
@@ -66,7 +79,9 @@ export default function Downloads() {
         <div>
           <h1>Downloads</h1>
           <p className="muted">
-            Pick the best version of each song. The kept one goes to <b>00 Inbox</b>, the others to <b>00 Rejected</b> for a final check.
+            {mix
+              ? <>Pick the best version of each song and where it goes. <b>mover_mix</b> names and tags it like the rest of your library; replaced and rejected files go to the Trash.</>
+              : <>Pick the best version of each song. The kept one goes to <b>00 Inbox</b>, the others to <b>00 Rejected</b> for a final check.</>}
             {data && ` Reviewed ${data.generated} from ${data.sources.join(', ')}.`}
           </p>
         </div>
@@ -108,7 +123,8 @@ export default function Downloads() {
             )}
           </div>
           {shown.map(s => (
-            <SongCard key={s.id} song={s} median={data.library_median} player={player} highlight={s.id === focus}
+            <SongCard key={s.id} song={s} folders={tree.data?.genres ?? []} target={targetOf(s)}
+              onTarget={t => setTargets(prev => ({ ...prev, [s.id]: t }))} median={data.library_median} player={player} highlight={s.id === focus}
               onDecide={(choice, keep) => decide.mutate({ song: s.id, choice, keep })} />
           ))}
           {!shown.length && <Empty>Nothing here.</Empty>}
@@ -116,7 +132,8 @@ export default function Downloads() {
       )}
       <div className="bottombar">
         <PlayerBar player={player} />
-        {decided.length > 0 && (
+        {decided.length > 0 && mix && <PlaceBar decided={decided} targetOf={targetOf} />}
+        {decided.length > 0 && !mix && (
           <div className="decisionbar">
             <b>{plural(decided.length, 'song')} decided</b>
             <span className="muted">
@@ -131,5 +148,43 @@ export default function Downloads() {
         )}
       </div>
     </>
+  )
+}
+
+/** Mix mode: lists every change, then hands the decided songs to mover_mix once confirmed. */
+function PlaceBar({ decided, targetOf }: { decided: Song[]; targetOf: (song: Song) => Target | undefined }) {
+  const placing = isRunning(useActiveJobs(), 'place_downloads')
+  const [open, setOpen] = useState(false)
+  const kept = decided.filter(s => s.decision?.choice === 'keep')
+  const ready = kept.flatMap(s => { const target = targetOf(s); return target ? [{ song: s, target }] : [] })
+  const rejected = decided.length - kept.length
+  const waiting = kept.length - ready.length
+  const start = async () => {
+    const targets = Object.fromEntries(ready.map(({ song, target }) => [song.id, target]))
+    if (await startJob('place_downloads', { targets })) setOpen(false)
+  }
+  return (
+    <div className="decisionbar" style={{ flexWrap: 'wrap' }}>
+      {open && (
+        <div style={{ flexBasis: '100%', maxHeight: '40vh', overflow: 'auto' }}>
+          {ready.map(({ song, target }) => (
+            <div key={song.id}>
+              <b>{song.song}</b>{' '}
+              {'replace' in target ? <>replaces <code>{target.replace}</code> (a backup goes to the Trash)</> : <>is added to <code>{target.folder}</code></>}
+            </div>
+          ))}
+          {rejected > 0 && <div>{plural(rejected, 'rejected song')}: every downloaded version goes to the Trash.</div>}
+        </div>
+      )}
+      <b>{plural(decided.length, 'song')} decided</b>
+      <span className="muted">
+        {ready.length} to place · {rejected} rejected{waiting > 0 && ` · ${waiting} without a place yet (left here)`}
+      </span>
+      <span className="spacer" />
+      {open && <button onClick={() => setOpen(false)}>Back</button>}
+      <button className="primary" disabled={placing || !(ready.length + rejected)} onClick={() => (open ? start() : setOpen(true))}>
+        {placing ? 'Placing…' : open ? 'Confirm' : 'Review the changes'}
+      </button>
+    </div>
   )
 }

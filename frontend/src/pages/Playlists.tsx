@@ -180,7 +180,7 @@ export default function Playlists() {
                   )}{' '}
                   {t.status !== 'have' && (
                     <button className="small" disabled={isActive(job) || download.isPending}
-                      title="Search Soulseek (MP3 320) and download the best versions into the download folder. Waits if another download runs."
+                      title="Search Soulseek and download the best versions into the download folder. Waits if another download runs."
                       onClick={() => download.mutate(query)}>
                       Download
                     </button>

@@ -90,11 +90,17 @@ def register_file(session, path, area):
 # --- Plans and batches ---------------------------------------------------------------
 
 
+MIX_READ_ONLY = ("mover_mix manages this library, so DJ Hub does not change it directly. Use Downloads to add or "
+                 "replace songs; replaced and rejected files are in ")
+
+
 def make_plan(session, kind, payload):
     """Plan without storing it (dry run). payload depends on kind:
     apply: {"items": [...]}, remove: {"paths": [...], "everywhere": bool}, intake: {"picks": [...]}, undo: {"batch_id": id},
     rename: {"items": [...]} or {"paths": [...]}."""
     cfg = get_config()
+    if cfg.mix:
+        raise BatchError(MIX_READ_ONLY + str(cfg.trash))
     if kind == "undo":
         target = session.get(Batch, payload.get("batch_id"))
         if target is None:
@@ -329,7 +335,7 @@ def batch_dict(session, batch, with_ops=False):
         "created_at": batch.created_at, "applied_at": batch.applied_at, "error": batch.error,
         "undoes_id": batch.undoes_id,
         "plan": batch.plan, "root": str(get_config().root),
-        "can_undo": batch.status in ("applied", "partial") and batch.kind != "undo",
+        "can_undo": batch.status in ("applied", "partial") and batch.kind not in ("undo", "place"),
     }
     if batch.kind == "remove" and batch.status == "preview":
         out["songs"] = removal_songs(session, batch.plan)

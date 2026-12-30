@@ -102,7 +102,7 @@ export default function Library() {
     if (id) next.set('file', String(id)); else next.delete('file')
     setParams(next)
   }
-  const path = folderPath(kind, folder)
+  const path = folderPath(kind, folder, !!tree.data?.read_only)
   // A replacement goes to the genre of the copy it replaces; the rest go where the genre picker says.
   const genreCopy = (f: LibraryFile) => f.in_library?.find(c => c.kind === 'genre')
   const replaces = (f: LibraryFile) => !discarding[f.rel_path] && !!replacing[f.rel_path] && !!genreCopy(f)
@@ -187,7 +187,7 @@ export default function Library() {
             {/* Exports the files listed now: the chosen folder, narrowed by the search, in the table's order. */}
             <ExportCsv className="small" list="library" filename={`library-${slug(title)}.csv`} rows={shown}
               columns={CSV_COLUMNS} />
-            {(kind || !search) && (
+            {(kind || !search) && !(tree.data?.read_only && kind === 'session') && (
               <button className="small" onClick={() => {
                 if (!kind && !window.confirm('Analyze the whole library? This can take a long time. Files measured before are reused.')) return
                 // Only the whole library can be the loudness reference; one folder is a selection.
@@ -196,7 +196,7 @@ export default function Library() {
                 Analyze {kind ? 'folder' : 'library'}
               </button>
             )}
-            {!kind && !search && (<>
+            {!kind && !search && !tree.data?.read_only && (<>
               <button className="small" title="Fill missing artist and title tags from the file names" onClick={() => fixTags(false)}>Fix missing tags</button>
               <button className="small" title="Set every genre tag to its genre folder name" onClick={() => fixTags(true)}>Fix tags + genre</button>
             </>)}
@@ -233,7 +233,7 @@ export default function Library() {
           {kind === 'rejected' && !!files.data?.length && (
             <p className="muted">Versions not chosen. Listen once more if in doubt, then send them to the Trash.</p>
           )}
-          {tree.data && checkedFiles.length > 0 && (
+          {tree.data && !tree.data.read_only && checkedFiles.length > 0 && (
             <MoveBar tree={tree.data} files={checkedFiles} onClear={() => setChecked(new Map())} />
           )}
           <div className="panel flush table-wrap">

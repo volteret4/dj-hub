@@ -79,7 +79,7 @@ class Batch(Base):
     """A planned or applied set of file changes. Applied batches can be undone."""
     __tablename__ = "batches"
     id: Mapped[int] = mapped_column(primary_key=True)
-    kind: Mapped[str] = mapped_column(String)                        # apply | remove | intake | undo | tags | rename
+    kind: Mapped[str] = mapped_column(String)                        # apply | remove | intake | undo | tags | rename | place
     status: Mapped[str] = mapped_column(String, default="preview")   # preview|applied|partial|undone|discarded|failed
     label: Mapped[str] = mapped_column(String, default="")
     request: Mapped[dict] = mapped_column(JSON, default=dict)

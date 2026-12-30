@@ -177,7 +177,7 @@ export default function Discover() {
                 <td className="actions">
                   <div className="row">
                     <button className="small" disabled={downloading(c) || download.isPending}
-                      title="Search Soulseek (MP3 320) and download the best versions into the download folder. Waits if another download runs."
+                      title="Search Soulseek and download the best versions into the download folder. Waits if another download runs."
                       onClick={() => download.mutate(c)}>
                       Download
                     </button>

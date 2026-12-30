@@ -21,7 +21,7 @@ export function FolderTree({ tree, kind, folder, onPick }: {
     const key = `${k}/${f}`
     return (
       <div className="tree-row" key={key}>
-        <input type="checkbox" checked={picked.has(key)} onChange={() => toggle(key)} aria-label={`Select ${label} for analysis`} />
+        <input type="checkbox" disabled={tree.read_only && k === 'session'} checked={picked.has(key)} onChange={() => toggle(key)} aria-label={`Select ${label} for analysis`} />
         <button className={kind === k && folder === f ? 'active' : ''} onClick={() => onPick(k, f)}>
           <span>{label}</span><small>{n}</small>
         </button>
@@ -38,7 +38,7 @@ export function FolderTree({ tree, kind, folder, onPick }: {
   const unsorted = tree.folders.filter(x => x.kind === 'unsorted')
   const chosen = [...picked].map(key => {
     const i = key.indexOf('/')
-    return absolute(folderPath(key.slice(0, i), key.slice(i + 1)))
+    return absolute(folderPath(key.slice(0, i), key.slice(i + 1), tree.read_only))
   })
   return (
     <div className="panel tree sticky" style={{ padding: 8 }}>
@@ -55,12 +55,14 @@ export function FolderTree({ tree, kind, folder, onPick }: {
           <span>Whole library</span><small>{count('inbox') + count('genre') + count('session') + count('unsorted')}</small>
         </button>
       </div>
-      {group('Workflow', null)}
-      {item('inbox', '', '00 Inbox', count('inbox'))}
-      {item('rejected', '', '00 Rejected', count('rejected'))}
-      {group('Genres', GENRES)}
+      {!tree.read_only && <>
+        {group('Workflow', null)}
+        {item('inbox', '', '00 Inbox', count('inbox'))}
+        {item('rejected', '', '00 Rejected', count('rejected'))}
+      </>}
+      {group('Genres', tree.read_only ? null : GENRES)}
       {tree.genres.map(g => item('genre', g, g, count('genre', g)))}
-      {group('Sessions', SESSIONS)}
+      {group('Sessions', tree.read_only ? null : SESSIONS)}
       {tree.sessions.map(s => item('session', s, s, count('session', s)))}
       {unsorted.length > 0 && group('Unsorted', null)}
       {unsorted.map(u => item('unsorted', u.folder, u.folder, u.count))}

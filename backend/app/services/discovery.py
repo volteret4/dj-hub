@@ -4,12 +4,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import select
 
+from ..config import get_config
 from ..core import discovery, matching
 from ..core.library import GENRES, SESSIONS
 from ..integrations import deezer
 from ..db import session_scope
 from ..jobs import handler
 from ..models import Candidate, File, DeezerCache, Playlist, PlaylistTrack, now
+from . import sessions
 from .playlists import library_entries
 
 
@@ -30,15 +32,21 @@ def folder_names(session):
     """Every folder discovery can start from, as 'Genres/<name>' or 'Sessions/<name>'."""
     rows = session.execute(_library_files(File.kind.in_(KINDS))
                            .with_only_columns(File.kind, File.folder).distinct()).all()
-    return sorted(f"{KINDS[kind][0]}/{name}" for kind, name in rows)
+    names = {f"{KINDS[kind][0]}/{name}" for kind, name in rows}
+    if get_config().mix:
+        names |= {f"{SESSIONS}/{name}" for name in sessions.names()}
+    return sorted(names)
 
 
 def seeds_for(session, folder):
     """({artist: track count}, seed artists to use) for the songs in a genre or session folder."""
     top, _, name = folder.partition("/")
     kind = next((k for k, (t, _) in KINDS.items() if t == top), None)
-    artists = session.scalars(_library_files(File.kind == kind, File.folder == name)
-                              .with_only_columns(File.artist)).all()
+    if kind == "session" and get_config().mix:
+        artists = [r.artist for r in sessions.songs_in(session, name)]
+    else:
+        artists = session.scalars(_library_files(File.kind == kind, File.folder == name)
+                                  .with_only_columns(File.artist)).all()
     weights = discovery.seed_weights(artists)
     if not weights:
         names = ", ".join(folder_names(session)) or f"none found under {GENRES}/ or {SESSIONS}/"

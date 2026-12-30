@@ -89,8 +89,10 @@ export default function SettingsPage() {
       <div className="panel">
         <h2>Soulseek</h2>
         <p className="muted">
-          Only MP3 files are searched. Each song downloads into the first download folder (inside Soulseek);
-          pick the best version on the Downloads page. The login is SOULSEEK_USERNAME and SOULSEEK_PASSWORD in .env.
+          Only {s?.audio_format === 'flac' ? 'FLAC' : 'MP3'} files are searched. Each song downloads into the first download
+          folder (inside Soulseek); pick the best version on the Downloads page.{' '}
+          {s?.slskd ? 'Searches and downloads go through slskd (SLSKD_URL in .env).'
+            : 'The login is SOULSEEK_USERNAME and SOULSEEK_PASSWORD in .env.'}
         </p>
         {s && (
           <div className="row">

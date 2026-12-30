@@ -6,7 +6,7 @@ from sqlalchemy import select
 from ..config import get_config
 from ..core import genres
 from ..core.discovery import split_artists
-from ..core.library import GENRES, INBOX
+from ..core.library import GENRES, INBOX, classify, genre_names
 from ..integrations import deezer
 from ..jobs import handler
 from ..db import session_scope
@@ -15,10 +15,8 @@ from . import discovery
 
 
 def genre_folders():
-    """The folders under Genres/ on disk, empty ones included."""
-    folder = get_config().root / GENRES
-    return sorted(p.name for p in folder.iterdir() if p.is_dir() and not p.name.startswith(".")) \
-        if folder.is_dir() else []
+    """The genre folders on disk, empty ones included."""
+    return genre_names(get_config().root)
 
 
 def _similar(client, artist):
@@ -38,8 +36,8 @@ def _similar(client, artist):
 def _playlist_folders(session):
     """{spotify_id: {playlist name: Counter(genre folder: songs)}} for the playlists each track is in."""
     names = {p.id: p.name for p in session.scalars(select(Playlist)).all()}
-    folder_of = {m.spotify_id: m.relative_path.split("/")[1] for m in session.scalars(select(Match)).all()
-                 if (m.relative_path or "").startswith(GENRES + "/") and m.relative_path.count("/") >= 2}
+    placed = {m.spotify_id: classify(m.relative_path) for m in session.scalars(select(Match)).all() if m.relative_path}
+    folder_of = {spotify_id: folder for spotify_id, (kind, folder) in placed.items() if kind == "genre"}
     by_playlist = defaultdict(Counter)
     tracks = session.scalars(select(PlaylistTrack)).all()
     for t in tracks:
@@ -56,6 +54,18 @@ def _found_genre(candidate):
     scores = {folder.removeprefix(f"{GENRES}/"): found["score"]
               for folder, found in candidate.found_in.items() if folder.startswith(f"{GENRES}/")}
     return max(scores, key=scores.get) if scores else None
+
+
+def folder_by_artist(session):
+    """A function giving the folder that holds most of an artist's songs, or None when that is not clear."""
+    folders = set(genre_folders())
+    index = genres.artist_index((r.artist, r.folder) for r in session.scalars(select(File).where(
+        File.area == "library", File.kind == "genre", File.present.is_(True))).all())
+
+    def find(artist):
+        hit = genres.suggest(artist, index, folders) if artist else None
+        return hit["folder"] if hit else None
+    return find
 
 
 def suggestions(session, rows):

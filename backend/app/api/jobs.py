@@ -12,6 +12,7 @@ from sqlalchemy import or_, select
 from ..db import session_scope
 from ..jobs import HANDLERS, job_dict, runner
 from ..models import Job
+from ..services import placement
 from . import get_session
 from .analysis import analysis_params
 
@@ -19,7 +20,7 @@ router = APIRouter()
 
 
 # What the app can start through POST /jobs, and the params each type accepts.
-STARTABLE = {"analyze", "review_downloads", "spotify_refresh", "library_scan", "match_playlists", "discover", "soulseek_download", "suggest_genres"}
+STARTABLE = {"analyze", "review_downloads", "spotify_refresh", "library_scan", "match_playlists", "discover", "soulseek_download", "suggest_genres", "place_downloads"}
 
 
 class JobBody(BaseModel):
@@ -37,6 +38,8 @@ def clean_params(type_, params):
         queries = params.get("queries")
         clean = [q.strip() for q in queries if isinstance(q, str) and q.strip()] if isinstance(queries, list) else []
         return {"queries": list(dict.fromkeys(clean))} if clean else {}
+    if type_ == "place_downloads":
+        return {"targets": placement.clean_targets(params.get("targets"))}
     if type_ == "spotify_refresh":
         ids = params.get("ids")
         return {"ids": [i for i in ids if isinstance(i, str)]} if isinstance(ids, list) and ids else {}

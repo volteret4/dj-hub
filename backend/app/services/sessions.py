@@ -1,11 +1,12 @@
 """Session folders: totals, songs, what could be added and how each one changed. Read-only: a session is
-changed through the batches in `services/library.py`."""
+changed through the batches in `services/library.py`. In Mix mode the sessions are the Mixxx playlists."""
 from pathlib import Path
 
 from sqlalchemy import select
 
 from ..config import get_config
 from ..core import library as lib
+from ..integrations import mixxx
 from ..models import Batch, File, FileOp
 from . import settings
 
@@ -14,6 +15,8 @@ TARGETS = "session_targets"   # {session name: target length in minutes}
 
 def names():
     """The session folders on disk, empty ones included."""
+    if get_config().mix:
+        return list(mixxx.playlists(get_config().mixxx_db))
     folder = get_config().root / lib.SESSIONS
     if not folder.is_dir():
         return []
@@ -46,7 +49,12 @@ def _tracks(session, rows):
              "genre": by_audio.get(r.quick_fp) or by_song.get(song_key(r), "")} for r in rows]
 
 
-def _in_session(session, name):
+def songs_in(session, name):
+    """The files of a session: its folder, or its Mixxx playlist in playing order. A playlist song Mixxx still
+    has under an old path is left out."""
+    if get_config().mix:
+        rows = {r.path: r for r in _files(session)}
+        return [rows[p] for p in mixxx.playlists(get_config().mixxx_db).get(name, []) if p in rows]
     return _files(session, File.kind == "session", File.folder == name)
 
 
@@ -58,14 +66,14 @@ def overview(session):
     targets = settings.get(session, TARGETS, {})
     out = []
     for name in names():
-        rows = _in_session(session, name)
+        rows = songs_in(session, name)
         out.append({"name": name, "songs": len(rows), "seconds": _seconds(rows), "target_minutes": targets.get(name)})
     return out
 
 
 def detail(session, name):
     """A session that has no folder yet (a new one, or one emptied) has no songs but may have a history."""
-    rows = _in_session(session, name)
+    rows = songs_in(session, name)
     return {"name": name, "target_minutes": settings.get(session, TARGETS, {}).get(name),
             "tracks": _tracks(session, rows), "history": history(session, name, _seconds(rows))}
 
@@ -87,7 +95,7 @@ def candidates(session, name, source="", q=""):
     words = lib.normalize(q).split()
     if words:
         rows = [r for r in rows if all(w in lib.normalize(f"{r.artist} {r.title} {r.rel_path}") for w in words)]
-    there = _in_session(session, name)
+    there = songs_in(session, name)
     songs, audio = {song_key(r) for r in there}, {r.quick_fp for r in there if r.quick_fp}
     return [t | {"in_session": t["song"] in songs or r.quick_fp in audio}
             for r, t in zip(rows, _tracks(session, rows))]

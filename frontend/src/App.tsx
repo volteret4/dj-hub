@@ -15,19 +15,23 @@ import Rekordbox from './pages/Rekordbox'
 import Sessions from './pages/Sessions'
 import SettingsPage from './pages/Settings'
 import Songs from './pages/Songs'
+import Upgrades from './pages/Upgrades'
+import { useMode } from './components/useMode'
 
 function Nav() {
   const { data } = useQuery({ queryKey: ['summary'], queryFn: () => api.get<Summary>('/summary') })
+  const { mix } = useMode()
   const links: [string, string, number | undefined][] = [
     ['/', 'Home', undefined],
     ['/playlists', 'Playlists', data?.missing],
     ['/discover', 'Discover', undefined],
+    ...(mix ? [['/upgrades', 'Upgrades', undefined] as [string, string, undefined]] : []),
     ['/downloads', 'Downloads', data?.review_pending],
     ['/library', 'Library', data?.inbox],
     ['/sessions', 'Sessions', undefined],
     ['/songs', 'Songs', undefined],
     ['/analysis', 'Analysis', undefined],
-    ['/rekordbox', 'Rekordbox', undefined],
+    ...(mix ? [] : [['/rekordbox', 'Rekordbox', undefined] as [string, string, undefined]]),
     ['/history', 'History', undefined],
     ['/settings', 'Settings', undefined],
   ]
@@ -57,6 +61,7 @@ export default function App() {
               <Route path="/" element={<Home />} />
               <Route path="/playlists" element={<Playlists />} />
               <Route path="/discover" element={<Discover />} />
+              <Route path="/upgrades" element={<Upgrades />} />
               <Route path="/downloads" element={<Downloads />} />
               <Route path="/library" element={<Library />} />
               <Route path="/sessions" element={<Sessions />} />

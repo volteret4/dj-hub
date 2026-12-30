@@ -9,6 +9,7 @@ import { Badge, Card, Empty, ErrorNote, Spinner } from '../components/ui'
 import { duration, hours, matches, plural, slug, when } from '../components/format'
 import { attempt } from '../components/errorBus'
 import { usePlayer, type Player } from '../components/usePlayer'
+import { useMode } from '../components/useMode'
 import { useUrlParam } from '../components/useUrlParam'
 import { SESSIONS } from './library/paths'
 import { AddSongs } from './sessions/AddSongs'
@@ -39,6 +40,7 @@ function versus(seconds: number, minutes: number | null) {
 export default function Sessions() {
   const [name, setName] = useUrlParam('session')
   const overview = useQuery({ queryKey: ['sessions'], queryFn: () => api.get<SessionSummary[]>('/sessions') })
+  const { mix } = useMode()
   const pending = usePending()
   const player = usePlayer()
   const known = overview.data ?? []
@@ -56,9 +58,10 @@ export default function Sessions() {
       <div className="page-head">
         <div>
           <h1>Sessions</h1>
-          <p className="muted">Mark songs to add or remove, watch the totals, then apply everything at once.</p>
+          <p className="muted">{mix ? 'Your Mixxx playlists, read only: change them in Mixxx.'
+            : 'Mark songs to add or remove, watch the totals, then apply everything at once.'}</p>
         </div>
-        <button onClick={create}>+ New session</button>
+        {!mix && <button onClick={create}>+ New session</button>}
       </div>
       <ErrorNote error={overview.error} />
       {overview.isLoading && <Spinner label="Loading sessions…" />}
@@ -83,6 +86,7 @@ export default function Sessions() {
 function Session({ name, pending, setPending, player }: {
   name: string; pending: Pending; setPending: (p: Pending) => void; player: Player
 }) {
+  const { mix } = useMode()
   const [tab, setTab] = useUrlParam('tab', 'songs')
   const batch = useBatch()
   const client = useQueryClient()
@@ -152,7 +156,8 @@ function Session({ name, pending, setPending, player }: {
       {after.length > 0 && <Mix tracks={after} />}
 
       <div className="tabs">
-        {[['songs', 'Songs'], ['add', 'Add songs'], ['graphs', 'Graphs'], ['history', 'History']].map(([key, label]) => (
+        {[['songs', 'Songs'], ['add', 'Add songs'], ['graphs', 'Graphs'], ['history', 'History']]
+          .filter(([key]) => !mix || (key !== 'add' && key !== 'history')).map(([key, label]) => (
           <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>
         ))}
       </div>
@@ -197,13 +202,13 @@ function Session({ name, pending, setPending, player }: {
                     <td className="actions">
                       {t.adding ? <button className="small" onClick={() => toggleAdd(t)}>Cancel</button>
                         : removing.has(t.rel_path) ? <button className="small" onClick={() => toggleRemove(t.rel_path)}>Keep</button>
-                          : <button className="small danger" onClick={() => toggleRemove(t.rel_path)}>Remove</button>}
+                          : !mix && <button className="small danger" onClick={() => toggleRemove(t.rel_path)}>Remove</button>}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {!rows.length && <Empty>No songs yet. Use <b>Add songs</b>.</Empty>}
+            {!rows.length && <Empty>No songs yet.{!mix && <> Use <b>Add songs</b>.</>}</Empty>}
             {rows.length > 0 && !shown.length && <Empty>No songs match.</Empty>}
           </div>
         </>

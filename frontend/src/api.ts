@@ -45,7 +45,7 @@ export const audioUrl = (fileId: number) => `/api/files/${fileId}/audio`
 
 export type Job = {
   id: number
-  type: 'analyze' | 'review_downloads' | 'spotify_refresh' | 'library_scan' | 'match_playlists' | 'discover' | 'soulseek_download' | 'suggest_genres'
+  type: 'analyze' | 'review_downloads' | 'spotify_refresh' | 'library_scan' | 'match_playlists' | 'discover' | 'soulseek_download' | 'suggest_genres' | 'place_downloads'
   params: Record<string, unknown>
   status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'interrupted'
   done: number
@@ -152,8 +152,19 @@ export type FileDetail = LibraryFile & {
   playlists: { playlist: string; title: string; artists: string[]; status: string }[]
 }
 
+/** Mix mode: mover_mix owns the library, only FLAC is accepted and sessions are Mixxx playlists. */
+export type AppMode = { mix: boolean; audio_format: 'mp3' | 'flac' }
+
+/** Library songs that mover_mix's quality review says need a better version. */
+export type Upgrades = {
+  generated: string
+  songs: { rel_path: string; artist: string; title: string; query: string; reasons: string[] }[]
+}
+
 export type Tree = {
   root: string
+  /** Mix mode: files here are only changed by mover_mix. */
+  read_only: boolean
   folders: { kind: string; folder: string; count: number }[]
   genres: string[]
   sessions: string[]
@@ -228,7 +239,7 @@ export type Version = {
   same_audio_as: string[]
   likely_transcode: boolean
   other_edit: boolean
-  /** Not an MP3: shown with a notice, can only be rejected. */
+  /** Not the accepted format: shown with a notice, can only be rejected. */
   invalid?: boolean
   warnings: string[]
   rank: number
@@ -264,6 +275,8 @@ export type Song = {
   library_versions?: LibraryVersion[]
   versions: Version[]
   gone: boolean
+  /** Mix mode: the folder with most of this artist's songs. */
+  suggested_folder?: string | null
   decision: { choice: 'keep' | 'reject' | 'later'; keep_path: string | null; decided_at: string } | null
   wanted_by: { spotify_id: string; title: string; artists: string[]; playlists: string[]; status: string }[]
 }
@@ -322,7 +335,8 @@ export type Candidate = {
   in_playlists: { playlist: string; project: string }[]
 }
 
-export type Settings = {
+export type Settings = AppMode & {
+  slskd: boolean
   root: string
   trash: string
   db: string

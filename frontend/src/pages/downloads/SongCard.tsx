@@ -5,6 +5,10 @@ import { PlayButton } from '../../components/PlayButton'
 import type { Player } from '../../components/usePlayer'
 import { Badge } from '../../components/ui'
 import { duration, num, plural, signed } from '../../components/format'
+import { useMode } from '../../components/useMode'
+
+/** Where mover_mix puts a kept download (Mix mode): in place of a library copy, or in a folder. */
+export type Target = { replace: string } | { folder: string }
 
 const VERDICT: Record<LibraryVerdict['verdict'], { label: string; tone: string }> = {
   better: { label: 'Better than library', tone: 'ok' },
@@ -78,14 +82,35 @@ function LibraryRow({ song, v, reference, player }: {
   )
 }
 
+function TargetPicker({ song, folders, value, onChange }: {
+  song: Song; folders: string[]; value: Target | undefined; onChange: (target: Target | undefined) => void
+}) {
+  const current = !value ? '' : 'replace' in value ? `replace:${value.replace}` : `folder:${value.folder}`
+  const pick = (raw: string) => {
+    const at = raw.indexOf(':')
+    const name = raw.slice(at + 1)
+    onChange(!raw ? undefined : raw.startsWith('replace:') ? { replace: name } : { folder: name })
+  }
+  return (
+    <select value={current} aria-label={`Where ${song.song} goes`} onChange={e => pick(e.target.value)}>
+      <option value="">Choose where it goes</option>
+      {song.in_library.length > 0 && (
+        <optgroup label="Replace">{song.in_library.map(p => <option key={p} value={`replace:${p}`}>Replace {p}</option>)}</optgroup>
+      )}
+      <optgroup label="Add to">{folders.map(f => <option key={f} value={`folder:${f}`}>Add to {f}</option>)}</optgroup>
+    </select>
+  )
+}
+
 function VersionRow({ song, v, reference, kept, onKeep, player }: {
   song: Song; v: Version; reference: Reference; kept: boolean; onKeep: () => void; player: Player
 }) {
+  const format = useMode().audio_format.toUpperCase()
   return (
     <tr className={`${kept ? 'kept' : ''} ${song.suggested === v.path ? 'suggested' : ''} ${v.invalid ? 'invalid' : ''}`}>
       <td>
         <input type="radio" name={`keep-${song.id}`} checked={kept} onChange={onKeep} disabled={v.invalid}
-          aria-label="Keep this version" title={v.invalid ? 'Only MP3 files can be kept' : undefined} />
+          aria-label="Keep this version" title={v.invalid ? `Only ${format} files can be kept` : undefined} />
       </td>
       <td className="actions">
         <PlayButton player={player} track={{ song: song.id, file: v.file_id, title: song.song, name: v.name }} />{' '}
@@ -98,7 +123,7 @@ function VersionRow({ song, v, reference, kept, onKeep, player }: {
           {v.version_label && ` · ${v.version_label}`}
         </small>
         {v.name_differs && <> <Badge title="Grouped with this song because the name looks the same">Named: {v.listed_as}</Badge></>}
-        {v.invalid && <> <Badge tone="danger">Invalid: not MP3</Badge></>}
+        {v.invalid && <> <Badge tone="danger">Invalid: not {format}</Badge></>}
         {song.suggested === v.path && <> <Badge tone="accent">Suggested</Badge></>}
         {v.vs_library && <> <VerdictBadge v={v.vs_library} /></>}
         {v.identical_to.length > 0 && <> <Badge title={v.identical_to.join(', ')}>Identical copy</Badge></>}
@@ -112,6 +137,7 @@ function VersionRow({ song, v, reference, kept, onKeep, player }: {
 
 /** What keeping a download means when the song is already in the library: nothing is replaced automatically. */
 function ReplaceNotice({ song, verdict }: { song: Song; verdict?: LibraryVerdict }) {
+  const { mix } = useMode()
   const outcome = {
     better: 'This download looks better than the library copy.',
     worse: 'This download looks worse than the library copy, so rejecting it is probably right.',
@@ -126,16 +152,21 @@ function ReplaceNotice({ song, verdict }: { song: Song; verdict?: LibraryVerdict
       <b>{song.in_library_similar ? 'Looks like a song already in the library (similar name, check it):' : 'Already in the library:'}</b>{' '}
       {song.in_library.join(', ')}.{' '}
       {verdict ? `${outcome}${level} ` : 'The library copy could not be measured. '}
-      Keeping the download does <b>not</b> replace it: both copies stay (the new one in 00 Inbox)
-      {verdict?.verdict === 'better' ? ' until you send the old one to the Trash from the Library.' : '.'}
+      {mix ? 'Keep a version and choose whether it replaces this copy or is added to a folder.' : <>
+        Keeping the download does <b>not</b> replace it: both copies stay (the new one in 00 Inbox)
+        {verdict?.verdict === 'better' ? ' until you send the old one to the Trash from the Library.' : '.'}
+      </>}
     </div>
   )
 }
 
-export function SongCard({ song, median, player, onDecide, highlight }: {
+export function SongCard({ song, median, player, onDecide, highlight, folders, target, onTarget }: {
   song: Song; median: number | null; player: Player
   onDecide: (choice: string, keep?: string | null) => void; highlight: boolean
+  folders: string[]; target: Target | undefined; onTarget: (target: Target | undefined) => void
 }) {
+  const { mix, audio_format } = useMode()
+  const format = audio_format.toUpperCase()
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => { if (highlight) ref.current?.scrollIntoView({ block: 'center' }) }, [highlight])
   const d = song.decision
@@ -164,15 +195,16 @@ export function SongCard({ song, median, player, onDecide, highlight }: {
         )}
         {song.gone && <Badge tone="danger">Some files moved: review again</Badge>}
         {invalid > 0 && (
-          <Badge tone="danger" title="Only MP3 files are accepted. Non-MP3 versions can only be rejected.">
-            {invalid === song.versions.length ? 'No MP3 version: reject and download an MP3'
-              : `${plural(invalid, 'non-MP3 version')}`}
+          <Badge tone="danger" title={`Only ${format} files are accepted. Other versions can only be rejected.`}>
+            {invalid === song.versions.length ? `No ${format} version: reject and download one`
+              : plural(invalid, `non-${format} version`)}
           </Badge>
         )}
         <span className="spacer" />
         {d && <Badge tone={d.choice === 'later' ? '' : 'ok'}>
           {d.choice === 'keep' ? 'Keep 1, reject the rest' : d.choice === 'reject' ? 'Reject all' : 'Later'}
         </Badge>}
+        {mix && d?.choice === 'keep' && <TargetPicker song={song} folders={folders} value={target} onChange={onTarget} />}
         <button className="small" disabled={!(keptPath ?? song.suggested)}
           onClick={() => onDecide('keep', keptPath ?? song.suggested)}>Keep {keptPath ? 'selected' : 'suggested'}</button>
         <button className="small" onClick={() => onDecide('reject')}>Reject all</button>
@@ -190,7 +222,7 @@ export function SongCard({ song, median, player, onDecide, highlight }: {
             <tr>
               <th>Keep</th><th></th><th>File</th><th className="num">Length</th><th className="num">Quality</th>
               <th className="num">LUFS</th><th className="num">dBTP</th><th className="num">LRA</th>
-              <th className="num" title="Level difference between the full signal and above 19.5 kHz. Lower is better; above 85 dB looks like a transcode.">HF gap (dB)</th>
+              <th className="num" title="Level difference between the full signal and above 19.5 kHz. Lower is better; a very large gap can mean a transcode.">HF gap (dB)</th>
             </tr>
           </thead>
           <tbody>

@@ -17,6 +17,10 @@ Write all documentation, identifiers, comments, filenames, schema fields, CLI me
 
 ## The music library
 
+### Mix mode
+
+With `MOVER_MIX_URL` set, mover_mix owns the library: DJ Hub must not write in it, and every batch kind is refused. The only change is the `place_downloads` job, which calls mover_mix after the user confirms. The folder and tag rules below are for the normal mode.
+
 ### Changing files
 
 - Change library files only through batches (`backend/app/services/library.py`): plan, show the user every change, apply after they approve. Every applied batch can be undone.
@@ -59,7 +63,7 @@ DJ Hub never changes Rekordbox: its Rekordbox page only reads the export logs (`
 ### Layout
 
 - `backend/app/core`: file, tag and matching logic. Keep it free of database and web code.
-- `backend/app/integrations`: the Spotify, Deezer and Soulseek clients (network, login file, environment variables).
+- `backend/app/integrations`: the Spotify, Deezer, Soulseek, slskd, mover_mix and Mixxx clients (network, login file, environment variables).
 - `backend/app/services`: use cases. `backend/app/api`: HTTP routes.
 - `backend/app/cli.py`: the `djhub` command.
 - `frontend/src/pages`: one file per page.
@@ -79,6 +83,7 @@ Ask first:
 
 - Applying a batch to the real library (`djhub ... --apply`, `POST /api/batches/{id}/apply`).
 - Refreshing Spotify playlists: it calls Spotify and rewrites the stored playlists.
+- The `place_downloads` job: it replaces or adds library files through mover_mix.
 - `djhub soulseek` or the Download button: it logs in to Soulseek, downloads into `<first download folder>/Soulseek` and shares the library's `Genres` folder (read-only) while connected. It does not change the library; downloads go through the normal review and intake.
 
 `djhub discover` needs no approval: it changes no files, though it calls Deezer and stores the candidates. Candidates come only from its output; the agent's part is reviewing how they fit.

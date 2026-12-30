@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { api, type FileDetail, type Tree } from '../../api'
 import { useBatch } from '../../components/batchContext'
 import { attempt } from '../../components/errorBus'
+import { DownloadAgainButton } from '../../components/DownloadAgainButton'
 import { HistoryChart } from '../../components/charts'
 import { startJob } from '../../components/jobsContext'
 import type { Player } from '../../components/usePlayer'
@@ -51,8 +52,10 @@ export function Detail({ id, tree, player, onClose }: { id: number; tree: Tree; 
       <div className="row" style={{ marginBottom: 12 }}>
         <button className="small" onClick={() => attempt(api.post(`/files/${data.id}/reveal`))}>Show in folder</button>
         <button className="small" onClick={() => startJob('analyze', { path: data.path })}>Analyze</button>
-        <button className="small danger" onClick={trash}>Send to Trash</button>
+        {!tree.read_only && <button className="small danger" onClick={trash}>Send to Trash</button>}
+        {tree.read_only && <DownloadAgainButton filename={data.name} />}
       </div>
+      {!tree.read_only && <>
       <h3>{data.kind === 'genre' ? 'Change genre' : 'Set genre'}</h3>
       <div className="row" style={{ marginBottom: 12 }}>
         <select value={genre} onChange={e => setGenre(e.target.value)}>
@@ -68,6 +71,7 @@ export function Detail({ id, tree, player, onClose }: { id: number; tree: Tree; 
         <button className="small" onClick={addToSession} disabled={!session || !genreCopy}>Preview</button>
       </div>
       {!genreCopy && <p className="muted"><small>Give it a genre before adding it to a session.</small></p>}
+      </>}
       <h3>Copies ({data.copies.length + 1})</h3>
       <ul style={{ margin: '0 0 12px', paddingLeft: 18 }}>
         <li className="mono">{data.rel_path}</li>

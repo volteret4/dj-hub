@@ -5,7 +5,7 @@ from ..config import get_config
 from ..core import soulseek as rules
 from ..core.library import GENRES
 from ..db import session_scope
-from ..integrations import soulseek
+from ..integrations import slskd, soulseek
 from ..jobs import handler
 from ..models import Job
 from . import settings
@@ -18,7 +18,8 @@ def download(queries, echo=print, progress=lambda songs: None, cancelled=lambda:
         rule, folder = settings.soulseek(s), settings.soulseek_folder(s)
     pick = lambda query, results: rules.choose(results, query, rule["min_bitrate"], rule["candidates"])
     genres = get_config().root / GENRES   # the sorted library; Inbox, Rejected and Sessions (copies) stay private
-    songs = soulseek.fetch(queries, pick, folder, share=[genres] if genres.is_dir() else [], echo=echo,
+    client = slskd if get_config().slskd_url else soulseek
+    songs = client.fetch(queries, pick, folder, share=[genres] if genres.is_dir() else [], echo=echo,
                            progress=progress, cancelled=cancelled, skipped=skipped)
     return {"songs": songs, "folder": str(folder)}
 

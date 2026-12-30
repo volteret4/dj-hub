@@ -1,6 +1,7 @@
 """Picking Soulseek search results to download (pure logic: no network, no database)."""
 from dataclasses import dataclass
 
+from ..config import get_config
 from .matching import normalize
 
 # A result is a different version of the song unless the query asks for it.
@@ -27,9 +28,12 @@ def _words(text):
 
 
 def is_wanted(result, query, min_bitrate):
-    """MP3 at `min_bitrate` or better, whose path holds every word of the query and none of the
+    """MP3 at `min_bitrate` or better (any FLAC in Mix mode), whose path holds every word of the query and none of the
     UNWANTED_WORDS (unless the query itself has it)."""
-    if not result.filename.lower().endswith(".mp3") or (result.bitrate or 0) < min_bitrate:
+    wanted_format = get_config().audio_format
+    if not result.filename.lower().endswith(f".{wanted_format}"):
+        return False
+    if wanted_format == "mp3" and (result.bitrate or 0) < min_bitrate:
         return False
     words, wanted = _words(result.path), _words(query)
     return wanted <= words and not (UNWANTED_WORDS & (words - wanted))

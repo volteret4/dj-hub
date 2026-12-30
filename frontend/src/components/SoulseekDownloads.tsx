@@ -23,7 +23,7 @@ export function DownloadSelectedButton({ queries: ticked, onStarted }: { queries
   })
   return (
     <button className="primary" disabled={!queries.length || start.isPending}
-      title="Search Soulseek (MP3 320) for all ticked songs at once and download the best versions. Waits if another download runs."
+      title="Search Soulseek for all ticked songs at once and download the best versions. Waits if another download runs."
       onClick={() => start.mutate()}>
       Download selected{queries.length ? ` (${queries.length})` : ''}
     </button>

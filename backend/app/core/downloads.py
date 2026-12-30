@@ -4,6 +4,7 @@ import hashlib
 import re
 from pathlib import Path
 
+from ..config import get_config
 from .audio import EXT, LOSSLESS
 from .names import (COPY_SUFFIX, SongIndex, normalize, parse_download_filename, remix_labels, split_version,
                     strip_artist_prefix, strip_remaster)
@@ -12,18 +13,30 @@ EDIT_GAP_SECONDS = 10         # versions further apart in length are a different
 TRANSCODE_GAP_DB = 85         # level difference full band vs > 19.5 kHz
 LESS_DETAIL_DB = 12           # versus the best version of the same song
 LOUDNESS_GAP_LU = 4.0         # from here on, a level difference counts (ranking, library verdict)
-ACCEPTED_SUFFIX = '.mp3'      # only MP3 downloads go to the library
+FAKE_LOSSLESS_STEP_DB = 25    # a lossless file whose level falls this much from 16 to 19.5 kHz...
+FAKE_LOSSLESS_GAP_DB = 65     # ...down to almost nothing was probably made from a 128-192 kbps file
 
 
-def not_mp3_reason(item):
-    """Why a download is not an accepted MP3, or '' when it is."""
+def wrong_format_reason(item):
+    """Why a download is not in the accepted format (MP3, or FLAC in Mix mode), or '' when it is."""
+    wanted = get_config().audio_format
+    name = wanted.upper()
     suffix = Path(item['path']).suffix.lower()
-    if suffix != ACCEPTED_SUFFIX:
-        return f"Not an MP3 ({suffix.lstrip('.').upper() or 'no extension'}): only MP3 files are accepted"
+    if suffix != f'.{wanted}':
+        article = 'an' if wanted == 'mp3' else 'a'
+        return f"Not {article} {name} ({suffix.lstrip('.').upper() or 'no extension'}): only {name} files are accepted"
     codec = item.get('codec') or ''
-    if codec and codec != 'mp3':
-        return f"Named .mp3 but the audio is {codec}: only MP3 files are accepted"
+    if codec and codec != wanted:
+        return f"Named .{wanted} but the audio is {codec}: only {name} files are accepted"
     return ''
+
+
+def fake_lossless(item):
+    """A lossless file that looks made from a lossy one: a brick wall between 16 and 19.5 kHz. A file made from
+    a 320 kbps MP3 cannot be told apart this way."""
+    low, high = item.get('hf_gap_16k_db'), item.get('hf_gap_19k_db')
+    return (item['codec'] in LOSSLESS and low is not None and high is not None
+            and high - low >= FAKE_LOSSLESS_STEP_DB and high >= FAKE_LOSSLESS_GAP_DB)
 
 
 COMPILATION = re.compile(r'\b(best of|greatest|hits|collection|anthology|compilation|vol(ume)?\.?\s*\d|'
@@ -211,7 +224,7 @@ def annotate_group(items):
         item['identical_to'] = twins
         item['same_audio_as'] = [i['name'] for i in items if i is not item and i['name'] not in twins
                                  and item.get('audio_md5') and i.get('audio_md5') == item['audio_md5']]
-        reason = not_mp3_reason(item)
+        reason = wrong_format_reason(item)
         item['invalid'] = bool(reason)
         warnings = [reason] if reason else []
         if item['status'] != 'OK':
@@ -219,8 +232,13 @@ def annotate_group(items):
         if item['corrupt_frames']:
             warnings.append(f"{item['corrupt_frames']} decode error(s)")
         gap = item['hf_gap_19k_db']
-        item['likely_transcode'] = gap is not None and gap > TRANSCODE_GAP_DB and item['codec'] not in LOSSLESS
-        if item['likely_transcode']:
+        fake = fake_lossless(item)
+        item['likely_transcode'] = fake or (
+            gap is not None and gap > TRANSCODE_GAP_DB and item['codec'] not in LOSSLESS)
+        if fake:
+            warnings.append(f"Likely fake lossless: falls {gap - item['hf_gap_16k_db']:.0f} dB from 16 to 19.5 kHz, "
+                            'like a converted MP3')
+        elif item['likely_transcode']:
             warnings.append(f'Likely transcode: almost nothing above 19.5 kHz (HF gap {gap:.0f} dB, limit {TRANSCODE_GAP_DB})')
         elif gap is not None and best_gap is not None and gap - best_gap > LESS_DETAIL_DB:
             warnings.append('Less high-frequency detail than another version')
@@ -372,10 +390,10 @@ def compare_with_library(versions, library_items):
     best_gap = min(gaps) if gaps else None
     keys = {path: _quality_key(i, best_gap) for path, i in pooled.items()}
     for item in library_items:
-        # The MP3-only rule is for downloads; library copies are not judged by it.
+        # The format rule is for downloads; library copies are not judged by it.
         own = pooled[item['path']]
         item['warnings'] = [w for w in own['warnings']
-                            if not w.startswith('Different length') and w != not_mp3_reason(own)]
+                            if not w.startswith('Different length') and w != wrong_format_reason(own)]
         item['likely_transcode'] = pooled[item['path']]['likely_transcode']
     ranked = sorted(library_items, key=lambda i: (tuple(keys[i['path']].values()), i['path']))
     ref = ranked[0]

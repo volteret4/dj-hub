@@ -34,7 +34,7 @@ def sources_locked():
     return bool(os.environ.get("DJ_SOURCES"))
 
 
-SOULSEEK_DEFAULTS = {"min_bitrate": 320, "candidates": 10}   # only MP3 files are ever searched
+SOULSEEK_DEFAULTS = {"min_bitrate": 320, "candidates": 10}   # the bitrate applies to MP3 only
 
 
 def soulseek(session):

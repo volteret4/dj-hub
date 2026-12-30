@@ -31,7 +31,7 @@ def normalize(text):
 def local_entry(path, relative_path, artist=None, title=None):
     """A local file in the shape the matcher expects. Tags are read when not given."""
     if artist is None or title is None:
-        tags = read_tags(path) if Path(path).suffix.lower() == ".mp3" else {}
+        tags = read_tags(path) if Path(path).suffix.lower() in (".mp3", ".flac") else {}
     else:
         tags = {"artist": artist, "title": title}
     from_name = guess_from_filename(Path(path).stem)

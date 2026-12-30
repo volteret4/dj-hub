@@ -13,6 +13,7 @@ from ..config import get_config
 from ..core import library as lib
 from ..core.names import SongIndex
 from ..db import session_scope
+from ..integrations import mixxx
 from ..jobs import runner
 from ..models import Batch, File, Playlist
 from ..services import analysis, genres, library, playlists, sessions, settings
@@ -34,8 +35,11 @@ def tree(session=Depends(get_session, scope="function")):
     rows = session.execute(select(File.kind, File.folder, func.count()).where(
         File.area == "library", File.present.is_(True)).group_by(File.kind, File.folder)).all()
     folders = [{"kind": k, "folder": f, "count": n} for k, f, n in rows]
+    names = sessions.names()
+    if get_config().mix:
+        folders += [{"kind": "session", "folder": n, "count": len(sessions.songs_in(session, n))} for n in names]
     return {"root": str(get_config().root), "folders": folders, "genres": genres.genre_folders(),
-            "sessions": sessions.names()}
+            "sessions": names, "read_only": get_config().mix}
 
 
 @router.get("/library/songs")
@@ -45,12 +49,18 @@ def songs(session=Depends(get_session, scope="function")):
     rows = session.scalars(select(File).where(File.area == "library", File.present.is_(True),
                                               File.kind.in_(["genre", "session"]))
                            .order_by(File.rel_path)).all()
+    playlists_of = {}
+    if get_config().mix:
+        for name, paths in mixxx.playlists(get_config().mixxx_db).items():
+            for path in paths:
+                playlists_of.setdefault(path, set()).add(name)
     grouped = {}
     for r in rows:
         grouped.setdefault(sessions.song_key(r), []).append(r)
     out = [{"artist": g[0].artist or "", "title": g[0].title or Path(g[0].path).stem,
             "genres": sorted({r.folder for r in g if r.kind == "genre"}),
-            "sessions": sorted({r.folder for r in g if r.kind == "session"})} for g in grouped.values()]
+            "sessions": sorted({r.folder for r in g if r.kind == "session"} | {n for r in g for n in playlists_of.get(r.path, ())})}
+           for g in grouped.values()]
     return sorted(out, key=lambda x: (lib.normalize(x["artist"]), lib.normalize(x["title"] or "")))
 
 
@@ -58,6 +68,9 @@ def songs(session=Depends(get_session, scope="function")):
 def files(kind: str | None = None, folder: str | None = None, q: str | None = None, area: str = "library",
           session=Depends(get_session, scope="function")):
     query = select(File).where(File.area == area, File.present.is_(True))
+    if kind == "session" and get_config().mix:
+        query = query.where(File.id.in_([r.id for r in sessions.songs_in(session, folder)] if folder else []))
+        kind = folder = None
     if kind:
         query = query.where(File.kind == kind)
     if folder:

@@ -1,7 +1,8 @@
-"""ID3 tags: one reader for the whole app, and the writer used by tag batches."""
+"""ID3 and FLAC tags: one reader for the whole app, and the writer used by tag batches."""
 import os
 import re
 import struct
+from pathlib import Path
 
 WANTED = {"TIT2": "title", "TPE1": "artist", "TCON": "genre", "TBPM": "bpm",
           "TT2": "title", "TP1": "artist", "TCO": "genre", "TBP": "bpm"}
@@ -23,8 +24,23 @@ def _syncsafe(data):
     return (data[0] << 21) | (data[1] << 14) | (data[2] << 7) | data[3]
 
 
+def _read_flac(path):
+    from mutagen import MutagenError
+    from mutagen.flac import FLAC
+
+    try:
+        tags = FLAC(path).tags or {}
+    except (MutagenError, OSError):
+        return {}
+    joined = {key: " / ".join(v.strip() for v in tags.get(key, []) if v.strip())
+              for key in ("title", "artist", "genre", "bpm")}
+    return {k: v for k, v in joined.items() if v}
+
+
 def read_tags(path):
-    """Return title, artist, genre and bpm from ID3v2 (2.2-2.4) or ID3v1 tags. Read-only."""
+    """Return title, artist, genre and bpm from FLAC, ID3v2 (2.2-2.4) or ID3v1 tags. Read-only."""
+    if Path(path).suffix.lower() == ".flac":
+        return _read_flac(path)
     tags = {}
     try:
         with open(path, "rb") as handle:
@@ -118,3 +134,56 @@ def write_tags(path, values, fill=None):
         # Keep ID3v2.4 when the file already has it; anything older (or no tag) is written as v2.3.
         tag.save(path, v2_version=4 if tag.version[:2] == (2, 4) else 3)
     return before
+
+
+# --- FLAC downloads (Mix mode: files still in the download folder, never the library) ----------------------
+
+# Facts about one particular file or its audio, not about the song: these never pass to another copy.
+OWN_TAGS = re.compile(r"^(replaygain_.*|r128_.*|encod.*|cuesheet|log|md5.*|accurip.*|itun.*|source.*|rip.*)$", re.I)
+
+
+class TagError(RuntimeError):
+    """The tags of a download could not be written."""
+
+
+def _open_flac(path):
+    from mutagen import MutagenError
+    from mutagen.flac import FLAC
+
+    try:
+        audio = FLAC(path)
+    except MutagenError as error:
+        raise TagError(f"{Path(path).name}: {error}") from None
+    if audio.tags is None:
+        audio.add_tags()
+    return audio
+
+
+def adopt_tags(path, old):
+    """Give the FLAC at `path` the tags and pictures of the FLAC `old` it is going to replace, so the new
+    file gets the same name and details. Its own loudness and encoder tags stay. Audio data is not touched."""
+    new, reference = _open_flac(path), _open_flac(old)
+    for key in {k for k, _ in new.tags}:
+        if not OWN_TAGS.match(key):
+            del new.tags[key]
+    for key, value in reference.tags:
+        if not OWN_TAGS.match(key):
+            new.tags.append((key, value))
+    if reference.pictures:
+        new.clear_pictures()
+        for picture in reference.pictures:
+            new.add_picture(picture)
+    new.save()
+
+
+def fill_flac_tags(path, values, fill):
+    """Set `values` on a FLAC, and `fill` only where it has nothing. Audio data is not touched."""
+    audio = _open_flac(path)
+    keys = {"year": "date"}
+    for key, value in values.items():
+        if value:
+            audio[keys.get(key, key)] = value
+    for key, value in fill.items():
+        if value and not audio.get(keys.get(key, key)):
+            audio[keys.get(key, key)] = value
+    audio.save()

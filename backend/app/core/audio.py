@@ -166,19 +166,19 @@ def rms_levels(stderr):
 
 
 def high_frequency(path):
-    """RMS level (dB) of the full signal minus the level above 17 kHz and above 19.5 kHz (mono mix).
-    A large gap above 19.5 kHz on a lossy file suggests a transcode."""
+    """RMS level (dB) of the full signal minus the level above 16, 17 and 19.5 kHz (mono mix).
+    A large gap above 19.5 kHz on a lossy file suggests a transcode; on a lossless one, a steep step from 16 kHz."""
     band = lambda f: ','.join([f'highpass=f={f}:poles=2'] * 3)
-    graph = ('[0:a:0]aformat=channel_layouts=mono,asplit=3[a][b][c];'
-             f'[b]{band(17000)}[b2];[c]{band(19500)}[c2];'
-             '[a][b2][c2]amerge=inputs=3,astats=measure_overall=none:measure_perchannel=RMS_level[out]')
+    graph = ('[0:a:0]aformat=channel_layouts=mono,asplit=4[a][b][c][d];'
+             f'[b]{band(17000)}[b2];[c]{band(19500)}[c2];[d]{band(16000)}[d2];'
+             '[a][b2][c2][d2]amerge=inputs=4,astats=measure_overall=none:measure_perchannel=RMS_level[out]')
     proc = run(['ffmpeg', '-nostdin', '-hide_banner', '-i', str(path), '-filter_complex', graph,
                 '-map', '[out]', '-f', 'null', '-'])
     levels = rms_levels(proc.stderr)
-    if len(levels) != 3 or not math.isfinite(levels[0]):
-        return {'hf_gap_17k_db': None, 'hf_gap_19k_db': None}
+    if len(levels) != 4 or not math.isfinite(levels[0]):
+        return {'hf_gap_16k_db': None, 'hf_gap_17k_db': None, 'hf_gap_19k_db': None}
     gap = lambda v: round(levels[0] - v, 1) if math.isfinite(v) else 150.0
-    return {'hf_gap_17k_db': gap(levels[1]), 'hf_gap_19k_db': gap(levels[2])}
+    return {'hf_gap_16k_db': gap(levels[3]), 'hf_gap_17k_db': gap(levels[1]), 'hf_gap_19k_db': gap(levels[2])}
 
 
 def _percentile(values, pct):

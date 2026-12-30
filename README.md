@@ -84,6 +84,23 @@ The Download button on a Discover or Playlists row, or "Download selected" for s
 
 **While a download runs, your whole `Genres` folder is shared (read-only) with other Soulseek users.** You are responsible for what you download and share: follow the copyright law where you live and the Soulseek rules.
 
+### Through slskd
+
+If you already run [slskd](https://github.com/slskd/slskd), set `SLSKD_URL` (for example `http://127.0.0.1:5030`) and `SLSKD_DOWNLOADS` (its download folder, as this computer sees it). DJ Hub then searches and downloads through its API and needs no login of its own: Soulseek allows one session per account. slskd decides what is shared. DJ Hub removes only its own searches and transfers from slskd when a job ends. The API must be reachable without a key (`SLSKD_NO_AUTH=true`, on a private address).
+
+## Mix mode (mover_mix)
+
+For a FLAC library managed by [mover_mix](https://github.com/volteret4/mover_mix). Setting `MOVER_MIX_URL` turns it on:
+
+- Only FLAC files are searched and accepted. Fake ones (a steep drop between 16 and 19.5 kHz) are flagged and never suggested over a real one.
+- Every folder of `DJ_TRACKS_ROOT` is a genre, subfolders included (`Techno/techno_acid`). There is no `Genres`, `Sessions` or `00 Inbox`.
+- DJ Hub never writes in the library. In **Downloads** you pick a version and whether it replaces a library copy or is added to a folder; mover_mix then names, tags and places it.
+- A replacement first gets the tags and cover of the file it replaces, so its name does not change. The replaced file (mover_mix deletes it) and the versions not chosen are kept in `DJ_TRASH`, one folder per run. There is no Undo: copy the file back from there.
+- **Upgrades** lists the songs that mover_mix's quality review flags (`DJ_QUALITY_REPORT`), to download and compare better versions.
+- **Sessions** shows your Mixxx playlists (`DJ_MIXXX_DB`), read only.
+
+DJ Hub and mover_mix must see the library and the download folder under the same paths.
+
 ## Safety
 
 - Audio data and Rekordbox are never modified, and measuring only reads.
@@ -124,6 +141,11 @@ Secrets live in `.env` (copy `.env.dist`); the app and `djhub` read it at start,
 | `DJ_SOURCES` | Nicotine downloads and `~/Downloads` (or set them in Settings); separate folders with `:` |
 | `DJ_REKORDBOX_DIR` | `~/Documents/rekordbox` (Rekordbox export logs, read only) |
 | `DJ_HUB_DB` | `data/dj-hub.db` in the project (git-ignored) |
+| `MOVER_MIX_URL`, `MOVER_MIX_TOKEN` | mover_mix API: turns on Mix mode (see above) |
+| `SLSKD_URL`, `SLSKD_DOWNLOADS` | Use slskd for Soulseek (see above) |
+| `DJ_QUALITY_REPORT` | mover_mix's `revision_calidad.json`, read only |
+| `DJ_MIXXX_DB` | `mixxxdb.sqlite`, read only |
+| `DJ_HUB_HOSTS` | Extra host names the app answers to, separated by `,`. DJ Hub has no login: only use it behind a reverse proxy that has one |
 | `DJ_HUB_FRONTEND` | Where the app sends you after the Spotify login (set by `make dev` to the Vite server) |
 
 ## Development

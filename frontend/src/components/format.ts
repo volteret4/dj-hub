@@ -50,6 +50,7 @@ export const JOB_LABELS: Record<string, string> = {
   discover: 'Finding new songs',
   soulseek_download: 'Soulseek download',
   suggest_genres: 'Genre suggestions',
+  place_downloads: 'Place in the library',
 }
 
 /** Props that make a clickable table row work with the keyboard too (Enter or Space on the row itself). */

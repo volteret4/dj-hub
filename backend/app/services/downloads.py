@@ -11,7 +11,7 @@ from ..core import downloads as dl
 from ..db import session_scope
 from ..jobs import handler
 from ..models import Decision, File, Job, Review, now
-from . import analysis, library, playlists, settings
+from . import analysis, genres, library, playlists, settings
 
 
 
@@ -188,6 +188,7 @@ def review_view(session):
     payload = dict(review.payload)
     decisions = {d.song_key: d for d in session.scalars(select(Decision)).all()}
     wanted = playlists.wanted_by_song(session)
+    folder_for = genres.folder_by_artist(session) if get_config().mix else lambda artist: None
     songs = []
     for song in payload["songs"]:
         decision = decisions.get(song["id"])
@@ -203,7 +204,7 @@ def review_view(session):
                       "decision": None if decision is None else {
                           "choice": decision.choice, "keep_path": decision.keep_path,
                           "decided_at": decision.decided_at},
-                      "wanted_by": wanted.get(song["id"], [])})
+                      "wanted_by": wanted.get(song["id"], []), "suggested_folder": folder_for(song["artist"])})
     payload["songs"] = songs
     payload["review_id"] = review.id
     payload["created_at"] = review.created_at
@@ -227,8 +228,8 @@ def decide(session, song_key, choice, keep_path=None):
         raise ValueError("That file is not a version of this song")
     if choice == "keep":
         version = next(v for v in song["versions"] if v["path"] == keep_path)
-        if version.get("invalid") or dl.not_mp3_reason(version):
-            raise ValueError("Only MP3 files can be kept. Reject this version instead.")
+        if version.get("invalid") or dl.wrong_format_reason(version):
+            raise ValueError(f"Only {get_config().audio_format.upper()} files can be kept. Reject this version instead.")
     if row is None:
         row = Decision(song_key=song_key)
         session.add(row)
