@@ -19,18 +19,28 @@ from . import downloads, library
 from .genres import genre_folders
 
 
+def clean_target(target):
+    """{"replace": [library paths]} or {"folder": genre folder[, "dj": bool]}, or ValueError."""
+    target = target if isinstance(target, dict) else {}
+    replace, folder = target.get("replace"), target.get("folder")
+    if isinstance(replace, list) and replace and all(isinstance(p, str) and p for p in replace) and not folder:
+        return {"replace": list(dict.fromkeys(replace))}
+    if isinstance(folder, str) and folder and not replace:
+        return {"folder": folder} | ({"dj": target["dj"]} if isinstance(target.get("dj"), bool) else {})
+    raise ValueError("Choose the copies to replace or a folder for every kept download")
+
+
 def clean_targets(targets):
-    """{song key: {"replace": library path} or {"folder": genre folder[, "dj": bool]}}, or ValueError."""
-    out = {}
-    for key, target in (targets if isinstance(targets, dict) else {}).items():
-        chosen = {k: target[k] for k in ("replace", "folder")
-                  if isinstance(target, dict) and isinstance(target.get(k), str) and target[k]}
-        if len(chosen) != 1:
-            raise ValueError("Choose a song to replace or a folder for every kept download")
-        if "folder" in chosen and isinstance(target.get("dj"), bool):
-            chosen["dj"] = target["dj"]
-        out[key] = chosen
-    return out
+    """{song key: target}, or ValueError."""
+    return {key: clean_target(target) for key, target in (targets if isinstance(targets, dict) else {}).items()}
+
+
+def choose_target(session, song_key, target):
+    """Remember where a kept song goes until it is placed; None goes back to the default place."""
+    decision = session.get(Decision, song_key)
+    if decision is None or decision.choice != "keep" or decision.applied_batch_id:
+        raise ValueError("Keep a version of this song first")
+    decision.target = None if target is None else clean_target(target)
 
 
 def _versions_on_disk(song):
@@ -69,35 +79,39 @@ def _working_copy(path):
 
 
 def _place(song, version, target, trash):
-    """Send one kept download to the library. Returns (what happened, mover_mix's messages: the last one
-    is the new path relative to the library)."""
+    """Send one kept download to the library, in place of every copy chosen or into a folder.
+    Returns (what happened, the new paths relative to the library, mover_mix's other messages)."""
     root, new = get_config().root, Path(version["path"])
     if "replace" in target:
-        rel = target["replace"]
-        if rel not in song["in_library"]:
-            raise ValueError(f"{rel} is not a library copy of this song")
-        old = root / rel
-        if not old.is_file():
-            raise ValueError(f"no longer in the library: {rel}")
-        backup = trash / "replaced" / rel
-        backup.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(old, backup)
-        with _working_copy(new) as copy:
-            if old.suffix.lower() == ".flac":
-                tags.adopt_tags(copy, old)
-            return "Replaced", mover_mix.replace(rel, copy)
+        for rel in target["replace"]:   # all checked before the first one changes
+            if rel not in song["in_library"]:
+                raise ValueError(f"{rel} is not a library copy of this song")
+            if not (root / rel).is_file():
+                raise ValueError(f"no longer in the library: {rel}")
+        paths, notes = [], []
+        for rel in target["replace"]:
+            old, backup = root / rel, trash / "replaced" / rel
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(old, backup)
+            with _working_copy(new) as copy:
+                if old.suffix.lower() == ".flac":
+                    tags.adopt_tags(copy, old)
+                *more, path = mover_mix.replace(rel, copy)
+            paths.append(path)
+            notes += more
+        return "Replaced", paths, notes
     if target["folder"] not in genre_folders():
         raise ValueError(f"no such folder: {target['folder']}")
     artist, title = dl.inbox_name(song, version)
     with _working_copy(new) as copy:
         tags.fill_flac_tags(copy, {"artist": artist, "title": title}, dl.missing_info(song, version))
-        return "Added", mover_mix.add(copy, target["folder"], target.get("dj"))
+        *notes, path = mover_mix.add(copy, target["folder"], target.get("dj"))
+    return "Added", [path], notes
 
 
 @handler("place_downloads")
 def run_place(ctx):
-    """params: {"targets": {song key: {"replace": path} | {"folder": name[, "dj": bool]}}}. Runs the pending decisions: the kept
-    version of each targeted song goes to the library; its other versions, and every version of a rejected
+    """params: {"targets": {song key: target}} (see clean_target). Runs the pending decisions: the kept version of each targeted song goes to the library; its other versions, and every version of a rejected
     song, go to the Trash. A song that fails stays in Downloads as it was."""
     cfg = get_config()
     if not cfg.mix:
@@ -124,8 +138,8 @@ def run_place(ctx):
                     version = next((v for v in versions if v["path"] == keep), None)
                     if version is None:
                         raise ValueError("the chosen file is gone: review the downloads again")
-                    label, (*notes, new_rel) = _place(song, version, targets[song["id"]], trash)
-                    label = f"{label} {new_rel}"
+                    label, paths, notes = _place(song, version, targets[song["id"]], trash)
+                    label = f"{label} {' and '.join(paths)}"
                     for note in notes:
                         ctx.log(note)
                     placed += 1

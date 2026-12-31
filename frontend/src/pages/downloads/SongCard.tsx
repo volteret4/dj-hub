@@ -1,15 +1,11 @@
 import { useEffect, useRef } from 'react'
-import type { LibraryVerdict, LibraryVersion, Song, Version } from '../../api'
+import type { LibraryVerdict, LibraryVersion, Song, Target, Version } from '../../api'
 import { AnalyzeButton } from '../../components/AnalyzeButton'
 import { PlayButton } from '../../components/PlayButton'
 import type { Player } from '../../components/usePlayer'
 import { Badge } from '../../components/ui'
 import { duration, num, plural, signed } from '../../components/format'
 import { useMode } from '../../components/useMode'
-
-/** Where mover_mix puts a kept download (Mix mode): in place of a library copy, or in a folder.
- *  `dj`: whether an added song joins the DJ selection; without it, that stays undecided. */
-export type Target = { replace: string } | { folder: string; dj?: boolean }
 
 const VERDICT: Record<LibraryVerdict['verdict'], { label: string; tone: string }> = {
   better: { label: 'Better than library', tone: 'ok' },
@@ -86,18 +82,21 @@ function LibraryRow({ song, v, reference, player }: {
 function TargetPicker({ song, folders, value, onChange }: {
   song: Song; folders: string[]; value: Target | undefined; onChange: (target: Target | undefined) => void
 }) {
-  const current = !value ? '' : 'replace' in value ? `replace:${value.replace}` : `folder:${value.folder}`
+  const current = !value ? '' : 'replace' in value ? `replace:${value.replace.length > 1 ? '' : value.replace[0]}` : `folder:${value.folder}`
   const pick = (raw: string) => {
     const at = raw.indexOf(':')
     const name = raw.slice(at + 1)
-    onChange(!raw ? undefined : raw.startsWith('replace:') ? { replace: name }
+    onChange(!raw ? undefined : raw.startsWith('replace:') ? { replace: name ? [name] : song.in_library }
       : { folder: name, dj: value && 'folder' in value ? value.dj : undefined })
   }
   return (<>
     <select value={current} aria-label={`Where ${song.song} goes`} onChange={e => pick(e.target.value)}>
       <option value="">Choose where it goes</option>
       {song.in_library.length > 0 && (
-        <optgroup label="Replace">{song.in_library.map(p => <option key={p} value={`replace:${p}`}>Replace {p}</option>)}</optgroup>
+        <optgroup label="Replace">
+          {song.in_library.length > 1 && <option value="replace:">Replace all {song.in_library.length} copies</option>}
+          {song.in_library.map(p => <option key={p} value={`replace:${p}`}>Replace {p}</option>)}
+        </optgroup>
       )}
       <optgroup label="Add to">{folders.map(f => <option key={f} value={`folder:${f}`}>Add to {f}</option>)}</optgroup>
     </select>
@@ -162,7 +161,7 @@ function ReplaceNotice({ song, verdict }: { song: Song; verdict?: LibraryVerdict
       <b>{song.in_library_similar ? 'Looks like a song already in the library (similar name, check it):' : 'Already in the library:'}</b>{' '}
       {song.in_library.join(', ')}.{' '}
       {verdict ? `${outcome}${level} ` : 'The library copy could not be measured. '}
-      {mix ? 'Keep a version and choose whether it replaces this copy or is added to a folder.' : <>
+      {mix ? 'Keep a version and choose whether it replaces what you have or is added to a folder.' : <>
         Keeping the download does <b>not</b> replace it: both copies stay (the new one in 00 Inbox)
         {verdict?.verdict === 'better' ? ' until you send the old one to the Trash from the Library.' : '.'}
       </>}
@@ -213,7 +212,7 @@ export function SongCard({ song, median, player, onDecide, highlight, folders, t
         <span className="spacer" />
         {d && <Badge tone={d.choice === 'later' ? '' : 'ok'}>
           {d.choice === 'keep' ? (!mix ? 'Keep 1, reject the rest' : !target ? 'Choose where it goes'
-            : 'replace' in target ? 'Will replace your copy' : 'Will be added') : d.choice === 'reject' ? 'Reject all' : 'Later'}
+            : 'replace' in target ? target.replace.length > 1 ? `Will replace ${target.replace.length} copies` : 'Will replace your copy' : 'Will be added') : d.choice === 'reject' ? 'Reject all' : 'Later'}
         </Badge>}
         {mix && d?.choice === 'keep' && <TargetPicker song={song} folders={folders} value={target} onChange={onTarget} />}
         <button className="small" disabled={!(keptPath ?? song.suggested)}

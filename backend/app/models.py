@@ -120,6 +120,7 @@ class Decision(Base):
     keep_path: Mapped[str | None] = mapped_column(String, nullable=True)
     decided_at: Mapped[dt.datetime] = mapped_column(default=now)
     applied_batch_id: Mapped[int | None] = mapped_column(ForeignKey("batches.id"), nullable=True)
+    target: Mapped[dict | None] = mapped_column(JSON, nullable=True)   # Mix mode: the place you chose, if any
 
 
 class Playlist(Base):

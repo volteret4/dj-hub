@@ -274,7 +274,7 @@ def place(reviewed, target, keep="01.flac"):
 def test_replacing_keeps_the_old_details_and_a_backup(reviewed):
     assert reviewed.song["in_library"] == [reviewed.rel] and reviewed.song["suggested_folder"] == "Disco"
     before = reviewed.old.read_bytes()
-    summary = place(reviewed, {"replace": reviewed.rel})["summary"]
+    summary = place(reviewed, {"replace": [reviewed.rel]})["summary"]
     assert summary["placed"] == 1 and not summary["problems"]
     tags = reviewed.state["tags"]
     assert tags["artist"] == ["A", "B"] and tags["album"] == ["LP"] and tags["organization"] == ["Label"]
@@ -285,6 +285,38 @@ def test_replacing_keeps_the_old_details_and_a_backup(reviewed):
     assert list(reviewed.env.downloads.iterdir()) == []
     assert reviewed.client.get("/api/downloads").json()["songs"] == []
     assert reviewed.client.get("/api/batches").json()[0]["label"] == f"Replaced {reviewed.rel}"
+
+
+def test_every_chosen_copy_is_replaced(reviewed):
+    from app.jobs import runner
+    second = reviewed.env.root / "Techno" / reviewed.old.name
+    shutil.copy2(reviewed.old, second)
+    sync()
+    runner.run_sync("review_downloads", echo=None)
+    song, = reviewed.client.get("/api/downloads").json()["songs"]
+    rels = [reviewed.rel, f"Techno/{second.name}"]
+    assert song["in_library"] == rels
+    summary = place(reviewed, {"replace": [rels[0], "Techno/gone.flac"]})["summary"]
+    assert summary["placed"] == 0 and reviewed.state["sent"] == []   # nothing changes unless every copy is there
+    assert place(reviewed, {"replace": rels})["summary"]["placed"] == 1
+    assert [body["mix"] for _, body in reviewed.state["sent"]] == rels
+    backups, = [d for d in reviewed.env.trash.iterdir() if (d / "replaced").exists()]
+    assert all((backups / "replaced" / rel).is_file() for rel in rels)
+    assert FLAC(second).info.length == FLAC(reviewed.old).info.length == 3
+
+
+def test_the_chosen_place_is_remembered(reviewed):
+    key = reviewed.song["id"]
+    path = str((reviewed.env.downloads / "01.flac").resolve())
+    choose = lambda target: reviewed.client.put(f"/api/downloads/targets/{key}", json={"target": target}).status_code
+    saved = lambda: reviewed.client.get("/api/downloads").json()["songs"][0]["decision"]["target"]
+    assert choose({"folder": "Disco"}) == 400   # nothing kept yet
+    reviewed.client.put(f"/api/downloads/decisions/{key}", json={"choice": "keep", "keep_path": path})
+    assert saved() is None
+    assert choose({"folder": "Disco", "dj": True}) == 200 and saved() == {"folder": "Disco", "dj": True}
+    assert choose({}) == 400
+    assert choose({"replace": ["Disco/renamed since.flac"]}) == 200 and saved() is None
+    assert choose(None) == 200 and saved() is None
 
 
 def test_a_new_song_goes_to_the_chosen_folder(reviewed):
@@ -303,18 +335,18 @@ def test_the_dj_answer_reaches_mover_mix(reviewed, extra, sent):
 
 def test_a_failed_song_stays_as_it_was_and_can_be_tried_again(reviewed):
     reviewed.state["fail"] = True
-    summary = place(reviewed, {"replace": reviewed.rel})["summary"]
+    summary = place(reviewed, {"replace": [reviewed.rel]})["summary"]
     assert summary["placed"] == 0 and "disk full" in summary["problems"][0]
     assert sorted(p.name for p in reviewed.env.downloads.iterdir()) == ["01.flac", "02.flac"] and reviewed.old.exists()
     reviewed.state["fail"] = False
-    assert place(reviewed, {"replace": reviewed.rel})["summary"]["placed"] == 1
+    assert place(reviewed, {"replace": [reviewed.rel]})["summary"]["placed"] == 1
 
 
-@pytest.mark.parametrize("target", [{"replace": "Disco/other.flac"}, {"folder": "../out"}, {"folder": "Nope"}])
+@pytest.mark.parametrize("target", [{"replace": ["Disco/other.flac"]}, {"folder": "../out"}, {"folder": "Nope"}])
 def test_unknown_targets_are_refused(reviewed, target):
     assert place(reviewed, target)["summary"]["placed"] == 0 and reviewed.state["sent"] == []
 
 
 def test_every_kept_song_needs_one_target(client):
-    for targets in ({"k": {}}, {"k": {"replace": "a", "folder": "b"}}, {"k": None}):
+    for targets in ({"k": {}}, {"k": {"replace": ["a"], "folder": "b"}}, {"k": {"replace": []}}, {"k": None}):
         assert client.post("/api/jobs", json={"type": "place_downloads", "params": {"targets": targets}}).status_code == 400

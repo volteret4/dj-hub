@@ -4,7 +4,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from ..services import downloads, library
+from ..services import downloads, library, placement
 from . import get_session
 
 router = APIRouter()
@@ -13,6 +13,10 @@ router = APIRouter()
 class DecisionBody(BaseModel):
     choice: Literal["keep", "reject", "later", "clear"]
     keep_path: str | None = None
+
+
+class TargetBody(BaseModel):
+    target: dict | None
 
 
 class ApplyBody(BaseModel):
@@ -34,6 +38,15 @@ def pending(session=Depends(get_session, scope="function")):
 def decide(song_key: str, body: DecisionBody, session=Depends(get_session, scope="function")):
     try:
         downloads.decide(session, song_key, body.choice, body.keep_path)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True}
+
+
+@router.put("/downloads/targets/{song_key}")
+def choose_target(song_key: str, body: TargetBody, session=Depends(get_session, scope="function")):
+    try:
+        placement.choose_target(session, song_key, body.target)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     return {"ok": True}

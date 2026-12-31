@@ -260,6 +260,10 @@ export type LibraryVersion = Pick<Version, 'path' | 'name' | 'file_id' | 'sha256
   | 'true_peak_dbtp' | 'loudness_range_lu' | 'duration_seconds' | 'codec' | 'bitrate_kbps' | 'album' | 'year'
   | 'hf_gap_19k_db' | 'likely_transcode' | 'warnings'> & { rel_path: string; folder: string; kind: string }
 
+/** Where mover_mix puts a kept download (Mix mode): in place of library copies, or in a folder.
+ *  `dj`: whether an added song joins the DJ selection; without it, that stays undecided. */
+export type Target = { replace: string[] } | { folder: string; dj?: boolean }
+
 export type Song = {
   id: string
   artist: string
@@ -277,7 +281,7 @@ export type Song = {
   gone: boolean
   /** Mix mode: the folder with most of this artist's songs. */
   suggested_folder?: string | null
-  decision: { choice: 'keep' | 'reject' | 'later'; keep_path: string | null; decided_at: string } | null
+  decision: { choice: 'keep' | 'reject' | 'later'; keep_path: string | null; decided_at: string; target: Target | null } | null
   wanted_by: { spotify_id: string; title: string; artists: string[]; playlists: string[]; status: string }[]
 }
 

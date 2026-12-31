@@ -200,10 +200,13 @@ def review_view(session):
         paths = {v["path"] for v in song["versions"]}
         if decision and decision.choice == "keep" and decision.keep_path not in paths:
             decision = None
+        target = decision.target if decision else None
+        if target and not set(target.get("replace", [])) <= set(song["in_library"]):
+            target = None   # that library copy has moved or changed name since
         songs.append({**song, "gone": len(present) < len(song["versions"]),
                       "decision": None if decision is None else {
                           "choice": decision.choice, "keep_path": decision.keep_path,
-                          "decided_at": decision.decided_at},
+                          "decided_at": decision.decided_at, "target": target},
                       "wanted_by": wanted.get(song["id"], []), "suggested_folder": folder_for(song["artist"])})
     payload["songs"] = songs
     payload["review_id"] = review.id
@@ -233,6 +236,8 @@ def decide(session, song_key, choice, keep_path=None):
     if row is None:
         row = Decision(song_key=song_key)
         session.add(row)
+    if row.applied_batch_id:   # downloaded again: a new song to place
+        row.target = None
     row.song, row.choice, row.keep_path, row.decided_at = song["song"], choice, (
         keep_path if choice == "keep" else None), now()
     row.applied_batch_id = None
