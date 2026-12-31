@@ -170,7 +170,7 @@ function PlaceBar({ decided, targetOf }: { decided: Song[]; targetOf: (song: Son
           {ready.map(({ song, target }) => (
             <div key={song.id}>
               <b>{song.song}</b>{' '}
-              {'replace' in target ? <>replaces <code>{target.replace}</code> (a backup goes to the Trash)</> : <>is added to <code>{target.folder}</code></>}
+              {'replace' in target ? <>replaces <code>{target.replace}</code> (a backup goes to the Trash)</> : <>is added to <code>{target.folder}</code>{target.dj !== undefined && (target.dj ? ', for DJ sessions' : ', not for DJ sessions')}</>}
             </div>
           ))}
           {rejected > 0 && <div>{plural(rejected, 'rejected song')}: every downloaded version goes to the Trash.</div>}

@@ -20,13 +20,15 @@ from .genres import genre_folders
 
 
 def clean_targets(targets):
-    """{song key: {"replace": library path} or {"folder": genre folder}}, or ValueError."""
+    """{song key: {"replace": library path} or {"folder": genre folder[, "dj": bool]}}, or ValueError."""
     out = {}
     for key, target in (targets if isinstance(targets, dict) else {}).items():
         chosen = {k: target[k] for k in ("replace", "folder")
                   if isinstance(target, dict) and isinstance(target.get(k), str) and target[k]}
         if len(chosen) != 1:
             raise ValueError("Choose a song to replace or a folder for every kept download")
+        if "folder" in chosen and isinstance(target.get("dj"), bool):
+            chosen["dj"] = target["dj"]
         out[key] = chosen
     return out
 
@@ -67,7 +69,8 @@ def _working_copy(path):
 
 
 def _place(song, version, target, trash):
-    """Send one kept download to the library. Returns (what happened, new path relative to the library)."""
+    """Send one kept download to the library. Returns (what happened, mover_mix's messages: the last one
+    is the new path relative to the library)."""
     root, new = get_config().root, Path(version["path"])
     if "replace" in target:
         rel = target["replace"]
@@ -88,12 +91,12 @@ def _place(song, version, target, trash):
     artist, title = dl.inbox_name(song, version)
     with _working_copy(new) as copy:
         tags.fill_flac_tags(copy, {"artist": artist, "title": title}, dl.missing_info(song, version))
-        return "Added", mover_mix.add(copy, target["folder"])
+        return "Added", mover_mix.add(copy, target["folder"], target.get("dj"))
 
 
 @handler("place_downloads")
 def run_place(ctx):
-    """params: {"targets": {song key: {"replace": path} | {"folder": name}}}. Runs the pending decisions: the kept
+    """params: {"targets": {song key: {"replace": path} | {"folder": name[, "dj": bool]}}}. Runs the pending decisions: the kept
     version of each targeted song goes to the library; its other versions, and every version of a rejected
     song, go to the Trash. A song that fails stays in Downloads as it was."""
     cfg = get_config()
@@ -121,8 +124,10 @@ def run_place(ctx):
                     version = next((v for v in versions if v["path"] == keep), None)
                     if version is None:
                         raise ValueError("the chosen file is gone: review the downloads again")
-                    label, new_rel = _place(song, version, targets[song["id"]], trash)
+                    label, (*notes, new_rel) = _place(song, version, targets[song["id"]], trash)
                     label = f"{label} {new_rel}"
+                    for note in notes:
+                        ctx.log(note)
                     placed += 1
             except (ValueError, OSError, mover_mix.MoverMixError, tags.TagError) as error:
                 problems.append(f"{song['song']}: {error}")

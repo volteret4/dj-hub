@@ -22,13 +22,13 @@ def _api(method, path, body=None):
 
 
 def _run(path, body):
-    """Start a mover_mix job and wait for it. Returns the path of the new file inside the library: its last message."""
+    """Start a mover_mix job and wait for it. Returns its messages; the last one is the new path inside the library."""
     job = _api("POST", path, body)["job"]
     deadline = time.monotonic() + TIMEOUT
     while time.monotonic() < deadline:
         state = _api("GET", f"jobs/{job}")
         if state["state"] == "done":
-            return state["messages"][-1]
+            return state["messages"]
         if state["state"] == "error":
             raise MoverMixError(f"mover_mix: {state['error']}")
         time.sleep(1)
@@ -40,5 +40,6 @@ def replace(rel_path, new_file):
     return _run("sustituir", {"mix": rel_path, "path": str(new_file)})
 
 
-def add(new_file, folder):
-    return _run("move", {"path": str(new_file), "folder": folder})
+def add(new_file, folder, dj=None):
+    """dj: whether the song joins the DJ selection that mover_mix keeps; None leaves it undecided."""
+    return _run("move", {"path": str(new_file), "folder": folder, "dj": dj})

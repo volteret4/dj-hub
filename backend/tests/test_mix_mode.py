@@ -293,6 +293,14 @@ def test_a_new_song_goes_to_the_chosen_folder(reviewed):
     assert reviewed.old.exists() and (reviewed.env.root / "Techno/techno_acid/new name.flac").exists()
 
 
+@pytest.mark.parametrize("extra, sent", [({"dj": True}, True), ({"dj": False}, False), ({}, None), ({"dj": "yes"}, None)])
+def test_the_dj_answer_reaches_mover_mix(reviewed, extra, sent):
+    from app.services.placement import clean_targets
+    target = clean_targets({"k": {"folder": "Disco", **extra}})["k"]
+    assert place(reviewed, target)["summary"]["placed"] == 1
+    assert reviewed.state["sent"][0][1]["dj"] is sent
+
+
 def test_a_failed_song_stays_as_it_was_and_can_be_tried_again(reviewed):
     reviewed.state["fail"] = True
     summary = place(reviewed, {"replace": reviewed.rel})["summary"]

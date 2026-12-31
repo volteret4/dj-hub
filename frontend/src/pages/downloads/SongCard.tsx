@@ -7,8 +7,9 @@ import { Badge } from '../../components/ui'
 import { duration, num, plural, signed } from '../../components/format'
 import { useMode } from '../../components/useMode'
 
-/** Where mover_mix puts a kept download (Mix mode): in place of a library copy, or in a folder. */
-export type Target = { replace: string } | { folder: string }
+/** Where mover_mix puts a kept download (Mix mode): in place of a library copy, or in a folder.
+ *  `dj`: whether an added song joins the DJ selection; without it, that stays undecided. */
+export type Target = { replace: string } | { folder: string; dj?: boolean }
 
 const VERDICT: Record<LibraryVerdict['verdict'], { label: string; tone: string }> = {
   better: { label: 'Better than library', tone: 'ok' },
@@ -89,9 +90,10 @@ function TargetPicker({ song, folders, value, onChange }: {
   const pick = (raw: string) => {
     const at = raw.indexOf(':')
     const name = raw.slice(at + 1)
-    onChange(!raw ? undefined : raw.startsWith('replace:') ? { replace: name } : { folder: name })
+    onChange(!raw ? undefined : raw.startsWith('replace:') ? { replace: name }
+      : { folder: name, dj: value && 'folder' in value ? value.dj : undefined })
   }
-  return (
+  return (<>
     <select value={current} aria-label={`Where ${song.song} goes`} onChange={e => pick(e.target.value)}>
       <option value="">Choose where it goes</option>
       {song.in_library.length > 0 && (
@@ -99,7 +101,15 @@ function TargetPicker({ song, folders, value, onChange }: {
       )}
       <optgroup label="Add to">{folders.map(f => <option key={f} value={`folder:${f}`}>Add to {f}</option>)}</optgroup>
     </select>
-  )
+    {value && 'folder' in value && (
+      <select value={String(value.dj ?? '')} aria-label={`Is ${song.song} for DJ sessions?`}
+        onChange={e => onChange({ ...value, dj: e.target.value ? e.target.value === 'true' : undefined })}>
+        <option value="">For DJ sessions? Decide later</option>
+        <option value="true">For DJ sessions: yes</option>
+        <option value="false">For DJ sessions: no</option>
+      </select>
+    )}
+  </>)
 }
 
 function VersionRow({ song, v, reference, kept, onKeep, player }: {

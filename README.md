@@ -94,7 +94,7 @@ For a FLAC library managed by [mover_mix](https://github.com/volteret4/mover_mix
 
 - Only FLAC files are searched and accepted. Fake ones (a steep drop between 16 and 19.5 kHz) are flagged and never suggested over a real one.
 - Every folder of `DJ_TRACKS_ROOT` is a genre, subfolders included (`Techno/techno_acid`). There is no `Genres`, `Sessions` or `00 Inbox`.
-- DJ Hub never writes in the library. In **Downloads** you pick a version and whether it replaces a library copy or is added to a folder; mover_mix then names, tags and places it.
+- DJ Hub never writes in the library. In **Downloads** you pick a version and whether it replaces a library copy or is added to a folder; mover_mix then names, tags and places it. For an added song you can also say whether it is for DJ sessions, if mover_mix keeps that selection (`SELECCION_DJ_URL`).
 - A replacement first gets the tags and cover of the file it replaces, so its name does not change. The replaced file (mover_mix deletes it) and the versions not chosen are kept in `DJ_TRASH`, one folder per run. There is no Undo: copy the file back from there.
 - **Upgrades** lists the songs that mover_mix's quality review flags (`DJ_QUALITY_REPORT`), to download and compare better versions.
 - **Sessions** shows your Mixxx playlists (`DJ_MIXXX_DB`), read only.
