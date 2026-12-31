@@ -12,10 +12,10 @@ import { reportError } from '../components/errorBus'
 import { useMode } from '../components/useMode'
 import { SongCard } from './downloads/SongCard'
 
-/** Mix mode: the default place of a kept song. A clear match replaces every library copy; a similar name does not. */
+/** Mix mode: the default place of a kept song. A clear match replaces every library copy; a similar name does not.
+ *  A new song has none: its suggested folder must be accepted, so songs kept earlier never become ready by themselves. */
 function defaultTarget(song: Song): Target | undefined {
   if (song.in_library.length && !song.in_library_similar) return { replace: song.in_library }
-  if (!song.in_library.length && song.suggested_folder) return { folder: song.suggested_folder }
   return undefined
 }
 

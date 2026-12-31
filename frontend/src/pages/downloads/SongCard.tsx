@@ -215,6 +215,10 @@ export function SongCard({ song, median, player, onDecide, highlight, folders, t
             : 'replace' in target ? target.replace.length > 1 ? `Will replace ${target.replace.length} copies` : 'Will replace your copy' : 'Will be added') : d.choice === 'reject' ? 'Reject all' : 'Later'}
         </Badge>}
         {mix && d?.choice === 'keep' && <TargetPicker song={song} folders={folders} value={target} onChange={onTarget} />}
+        {mix && d?.choice === 'keep' && !target && !song.in_library.length && song.suggested_folder && (
+          <button className="small" title="The folder with most songs of this artist"
+            onClick={() => onTarget({ folder: song.suggested_folder! })}>Add to {song.suggested_folder}</button>
+        )}
         <button className="small" disabled={!(keptPath ?? song.suggested)}
           onClick={() => onDecide('keep', keptPath ?? song.suggested)}>Keep {keptPath ? 'selected' : 'suggested'}</button>
         <button className="small" onClick={() => onDecide('reject')}>Reject all</button>
